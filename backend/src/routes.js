@@ -8,6 +8,11 @@ const { getUserHistory } = require("./history");
 const { getUserNotifications, notifyJoined } = require("./notifications");
 const { createService, updateService } = require("./services"); 
 const { serveNextUser } = require("./adminQueue");
+const database = require("./database");
+const { getUserParticipation, getServiceActivity, getUsageStats } = require("./reportsDb");
+
+
+
 
 const router = express.Router();
 
@@ -154,3 +159,15 @@ router.get("/notifications/:email", function (req, res) {
 });
 
 module.exports = router;
+// Admin reports, read from the database
+router.get("/reports/users", function (req, res) {
+  res.json(getUserParticipation(database));
+});
+
+router.get("/reports/services", function (req, res) {
+  res.json(getServiceActivity(database));
+});
+
+router.get("/reports/stats", function (req, res) {
+  res.json(getUsageStats(database));
+});

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reports</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/admin-screens.css">
+</head>
+<body>
+    <header>
+        <h2>QueueSmart</h2>
+        <button type="button" class="logout" id="logout">Log Out</button>
+    </header>
+
+    <div class="admin-layout">
+        <nav class="sidebar">
+            <a href="admin-dashboard.html">Dashboard</a>
+            <a href="service-management.html">Service Management</a>
+            <a href="queue-management.html" >Manage Queues</a>
+            <a href="reports.html" aria-current="page">Reports</a>
+        </nav>
+
+        <main>
+            <h1>Reports</h1>
+
+<section>
+    <h2>Usage Statistics</h2>
+    <div id="stats-report"></div>
+</section>
+
+<section>
+    <h2>Service and Queue Activity</h2>
+    <div id="services-report"></div>
+</section>
+
+<section>
+    <h2>User Participation History</h2>
+    <div id="users-report"></div>
+</section>
+        </main>
+    </div>
+
+    <script src="js/mock-data.js"></script>
+    <script src="js/logout.js"></script>
+    <script src="js/reports.js"></script>
+</body>
+</html>
