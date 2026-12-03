@@ -74,9 +74,18 @@ async function displayQueue() {
         const status = document.createElement("p");
         status.textContent = "Status: " + entry.status;
 
+        // smart feature: show the priority need that decided this visitor's place
+        const priority = document.createElement("p");
+        priority.textContent = "Priority: ";
+        const badge = document.createElement("span");
+        badge.className = entry.priority === "none" ? "badge badge-low" : "badge badge-high";
+        badge.textContent = entry.priorityLabel;
+        priority.appendChild(badge);
+
         visitorCard.appendChild(visitorName);
         visitorCard.appendChild(position);
         visitorCard.appendChild(status);
+        visitorCard.appendChild(priority);
 
         queueList.appendChild(visitorCard);
     });

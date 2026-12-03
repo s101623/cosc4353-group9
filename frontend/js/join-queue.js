@@ -19,6 +19,9 @@ var peopleWaiting = document.getElementById("peopleWaiting");
 var joinButton = document.getElementById("joinButton");
 var leaveButton = document.getElementById("leaveButton");
 var message = document.getElementById("message");
+var prioritySelect = document.getElementById("prioritySelect");
+var yourPosition = document.getElementById("yourPosition");
+var priorityNote = document.getElementById("priorityNote");
 
 // the services we get back from the server
 var serviceList = [];
@@ -53,23 +56,56 @@ function showServiceInfo() {
     serviceDescription.textContent = "";
     estimatedWait.textContent = "";
     peopleWaiting.textContent = "";
+    yourPosition.textContent = "";
+    priorityNote.hidden = true;
     return;
   }
   serviceDescription.textContent = service.description;
 
-  // ask the server who is waiting for this service
-  fetch("/api/queues/" + service.id)
+  // Smart feature: ask the server where the visitor would land with the
+  // priority need they picked, using the priority rules
+  var priority = prioritySelect.value || "none";
+  fetch("/api/queues/" + service.id + "/preview?priority=" + encodeURIComponent(priority))
     .then(function (response) {
       return response.json();
     })
     .then(function (data) {
-      var waiting = data.entries.length;
-      peopleWaiting.textContent = waiting;
-      // simple estimate: people ahead of you times the service duration
-      estimatedWait.textContent = (waiting + 1) * service.duration;
+      // the visitor may have changed a dropdown while we waited
+      if (Number(serviceSelect.value) !== service.id || (prioritySelect.value || "none") !== priority) {
+        return;
+      }
+      peopleWaiting.textContent = data.peopleWaiting;
+      yourPosition.textContent = "#" + data.position;
+      estimatedWait.textContent = data.estimatedWait;
+
+      // explain when the priority rules moved them up
+      var skipped = data.peopleWaiting + 1 - data.position;
+      if (priority !== "none" && skipped > 0) {
+        priorityNote.textContent = "Your priority need moves you ahead of " + skipped +
+          (skipped === 1 ? " visitor." : " visitors.");
+        priorityNote.hidden = false;
+      } else {
+        priorityNote.hidden = true;
+      }
     })
     .catch(function () {
       message.textContent = "Could not load the queue. Please try again.";
+    });
+}
+
+// fill the priority dropdown from the server's rules
+function fillPriorityDropdown() {
+  return fetch("/api/priority-rules")
+    .then(function (response) {
+      return response.json();
+    })
+    .then(function (data) {
+      for (var i = 0; i < data.rules.length; i++) {
+        var option = document.createElement("option");
+        option.value = data.rules[i].value;
+        option.textContent = data.rules[i].label;
+        prioritySelect.appendChild(option);
+      }
     });
 }
 
@@ -102,7 +138,8 @@ joinButton.onclick = function () {
     body: JSON.stringify({
       userEmail: currentUserEmail,
       visitorName: currentUserName,
-      serviceId: service.id
+      serviceId: service.id,
+      priority: prioritySelect.value || "none"
     })
   })
     .then(function (response) {
@@ -151,10 +188,11 @@ leaveButton.onclick = function () {
     });
 };
 
-// when the dropdown changes, show the new service's info
+// when either dropdown changes, show the new service's info and place in line
 serviceSelect.onchange = showServiceInfo;
+prioritySelect.onchange = showServiceInfo;
 
-// run when the page first loads: get the services, then fill in the page
+// run when the page first loads: get the services and priority rules, then fill in the page
 fetch("/api/services")
   .then(function (response) {
     return response.json();
@@ -162,6 +200,9 @@ fetch("/api/services")
   .then(function (data) {
     serviceList = data;
     fillServiceDropdown();
+    return fillPriorityDropdown();
+  })
+  .then(function () {
     showServiceInfo();
     updateButtons();
   })

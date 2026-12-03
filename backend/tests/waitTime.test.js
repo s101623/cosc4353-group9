@@ -63,3 +63,11 @@ test("getPosition rejects bad input", () => {
   expect(() => getPosition(null, sampleEntries[0])).toThrow("required");
   expect(() => getPosition(sampleEntries)).toThrow("required");
 });
+test("a priority visitor's position follows the priority rules", () => {
+  const entries = [
+    { id: 1, serviceId: 1, joinedAt: "2026-10-01 09:20", status: "waiting" },
+    { id: 2, serviceId: 1, joinedAt: "2026-10-01 09:25", status: "waiting", priority: "senior" }
+  ];
+  expect(getPosition(entries, entries[1])).toBe(1);
+  expect(getPosition(entries, entries[0])).toBe(2);
+});

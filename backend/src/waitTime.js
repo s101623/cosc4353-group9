@@ -12,25 +12,20 @@ function calculateWaitTime(position, duration) {
   return position * duration;
 }
 
-// Position = people ahead in the same service + 1.
-// Earlier joinedAt goes first. If the time is the same, the lower id goes first.
+const { orderQueue } = require("./priority");
+
+// Position = place in the service's serving order (1 = next to be served).
+// The order follows the priority rules in priority.js. With no priority needs it is
+// simply first come, first served (same time -> lower id first).
 function getPosition(queueEntries, entry) {
   if (!Array.isArray(queueEntries) || !entry) {
     throw new Error("A list of queue entries and an entry are required");
   }
-  let position = 1;
-  for (let i = 0; i < queueEntries.length; i++) {
-    const other = queueEntries[i];
-    const sameService = other.serviceId === entry.serviceId;
-    const stillWaiting = other.status !== "served";
-    const isAhead =
-      other.joinedAt < entry.joinedAt ||
-      (other.joinedAt === entry.joinedAt && other.id < entry.id);
-    if (sameService && stillWaiting && isAhead) {
-      position++;
-    }
-  }
-  return position;
+  const sameServiceWaiting = queueEntries.filter(function (other) {
+    return other !== entry && other.serviceId === entry.serviceId && other.status !== "served";
+  });
+  sameServiceWaiting.push(entry);
+  return orderQueue(sameServiceWaiting).indexOf(entry) + 1;
 }
 
 module.exports = { calculateWaitTime, getPosition };

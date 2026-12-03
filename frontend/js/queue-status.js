@@ -21,6 +21,7 @@ function showQueueStatus() {
             document.getElementById("status").textContent = data.status;
             document.getElementById("service-name").textContent = data.serviceName;
             document.getElementById("wait-time").textContent = data.estimatedWait + " minutes";
+            document.getElementById("priority").textContent = data.priorityLabel;
             
         });
 }

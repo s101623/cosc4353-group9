@@ -70,3 +70,14 @@ describe("Admin Queue Management", function () {
         }).toThrow("No users are waiting in this queue.");
     });
 });
+
+test("serves a priority visitor before earlier visitors with no need", function () {
+    const queueEntries = [
+        { id: 1, visitorName: "Alex Visitor", userEmail: "visitor@example.com", serviceId: 1, joinedAt: "2026-10-01 09:20", status: "waiting" },
+        { id: 2, visitorName: "Pat Senior", userEmail: "senior@example.com", serviceId: 1, joinedAt: "2026-10-01 09:30", status: "waiting", priority: "senior" }
+    ];
+    const services = [{ id: 1, name: "Driver License Renewal" }];
+
+    const result = serveNextUser(queueEntries, services, [], 1);
+    expect(result.visitorName).toBe("Pat Senior");
+});

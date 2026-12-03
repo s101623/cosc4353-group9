@@ -8,37 +8,43 @@
     <link rel="stylesheet" href="css/user-screens.css">
 </head>
 <body>
-    <h1>User Dashboard</h1>
+    <header>
+        <h2>QueueSmart</h2>
+        <button type="button" class="logout" id="logout">Log Out</button>
+    </header>
 
-    <p>
-        <a href="join-queue.html">Join a Queue</a> |
+    <nav class="user-nav">
+        <a href="user-dashboard.html" aria-current="page">Dashboard</a>
+        <a href="join-queue.html">Join a Queue</a>
+        <a href="queue-status.html">Queue Status</a>
         <a href="history.html">History</a>
-    </p>
+    </nav>
 
     <main>
-        <h2 id="welcomeMessage">Welcome back!</h2>
+        <h1 id="welcomeMessage">Welcome back!</h1>
 
-        <div class="box" id="currentQueueBox">
+        <section id="currentQueueBox">
             <h2>Current Queue</h2>
             <p id="currentQueueInfo"></p>
             <a href="queue-status.html" id="viewQueueLink">View Queue Status</a>
-        </div>
+        </section>
 
-        <div class="box" id="servicesBox">
+        <section id="servicesBox">
             <h2>Available Services</h2>
             <ul id="serviceList">
             </ul>
-        </div>
+        </section>
 
-        <div class="box" id="notificationsBox">
+        <section id="notificationsBox">
             <h2>Notifications</h2>
             <p id="notificationCount"></p>
             <ul id="notificationList">
             </ul>
-        </div>
+        </section>
     </main>
 
     <script src="js/mock-data.js"></script>
+    <script src="js/logout.js"></script>
     <script src="js/user-dashboard.js"></script>
 </body>
 </html>

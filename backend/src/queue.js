@@ -1,5 +1,6 @@
 const { calculateWaitTime, getPosition } = require("./waitTime");
 const { addHistoryRecord } = require("./history");
+const { isValidPriority } = require("./priority");
 
 function getNow() {
   return new Date().toISOString().slice(0, 16).replace("T", " ");
@@ -43,6 +44,11 @@ function joinQueue(queueEntries, services, request) {
   if (typeof request.serviceId !== "number") {
     throw new Error("Service id must be a number");
   }
+  // priority need is optional; leaving it out means "none"
+  const priority = request.priority === undefined ? "none" : request.priority;
+  if (!isValidPriority(priority)) {
+    throw new Error("Priority must be one of the listed types");
+  }
 
   const service = findService(services, request.serviceId);
   if (service === null) {
@@ -69,7 +75,8 @@ function joinQueue(queueEntries, services, request) {
     visitorName: request.visitorName,
     userEmail: request.userEmail,
     joinedAt: getNow(),
-    status: "waiting"
+    status: "waiting",
+    priority: priority
   };
   queueEntries.push(entry);
 

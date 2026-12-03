@@ -6,10 +6,11 @@ const { joinQueue, leaveQueue } = require("./queue");
 const { calculateWaitTime, getPosition } = require("./waitTime");
 const { getUserHistory } = require("./history");
 const { getUserNotifications, notifyJoined } = require("./notifications");
-const { createService, updateService } = require("./services"); 
+const { createService, updateService } = require("./services");
 const { serveNextUser } = require("./adminQueue");
 const database = require("./database");
 const { getUserParticipation, getServiceActivity, getUsageStats } = require("./reportsDb");
+const { listPriorityRules, getServiceQueue, getPriorityCategory, getPriorityLabel, isValidPriority, MAX_TIMES_PASSED } = require("./priority");
 
 
 
@@ -73,13 +74,47 @@ router.get("/queues/:serviceId", function (req, res) {
   if (!service) {
     return res.status(404).json({ error: "That service does not exist" });
   }
-  const waiting = db.queueEntries
-    .filter(function (e) { return e.serviceId === serviceId && e.status !== "served"; })
-    .map(function (e) {
-      return Object.assign({}, e, { position: getPosition(db.queueEntries, e) });
-    })
-    .sort(function (a, b) { return a.position - b.position; });
+  // serving order comes from the priority rules (priority.js)
+  const waiting = getServiceQueue(db.queueEntries, serviceId).map(function (e, index) {
+    const priority = getPriorityCategory(e);
+    return Object.assign({}, e, {
+      position: index + 1,
+      priority: priority,
+      priorityLabel: getPriorityLabel(priority)
+    });
+  });
   res.json({ service: service, entries: waiting });
+});
+
+// Smart feature: where a visitor would land if they joined now with this priority need,
+// so the join screen can show the real wait before they commit
+router.get("/queues/:serviceId/preview", function (req, res) {
+  const service = findService(Number(req.params.serviceId));
+  if (!service) {
+    return res.status(404).json({ error: "That service does not exist" });
+  }
+  const priority = req.query.priority || "none";
+  if (!isValidPriority(priority)) {
+    return res.status(400).json({ error: "Priority must be one of the listed types" });
+  }
+  const pretendEntry = {
+    id: Number.MAX_SAFE_INTEGER,
+    serviceId: service.id,
+    joinedAt: new Date().toISOString().slice(0, 16).replace("T", " "),
+    status: "waiting",
+    priority: priority
+  };
+  const position = getPosition(db.queueEntries, pretendEntry);
+  res.json({
+    position: position,
+    peopleWaiting: getServiceQueue(db.queueEntries, service.id).length,
+    estimatedWait: calculateWaitTime(position, service.duration)
+  });
+});
+
+// Smart feature: the priority rules, so the join screen can list them
+router.get("/priority-rules", function (req, res) {
+  res.json({ rules: listPriorityRules(), maxTimesPassed: MAX_TIMES_PASSED });
 });
 
 router.post("/queues/:serviceId/serve-next", function (req, res) {
@@ -138,7 +173,8 @@ router.get("/queues/status/:email", function (req, res) {
     serviceName: service ? service.name : "Unknown service",
     position: position,
     estimatedWait: service ? calculateWaitTime(position, service.duration) : null,
-    status: entry.status
+    status: entry.status,
+    priorityLabel: getPriorityLabel(getPriorityCategory(entry))
   });
 });
 

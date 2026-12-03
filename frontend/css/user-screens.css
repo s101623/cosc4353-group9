@@ -1,60 +1,124 @@
-/* Styles for the user screens (Join Queue, Queue Status, Dashboard, History) */
+/* Styles for the user screens (Dashboard, Join Queue, Queue Status, History).
+   Matches the admin screens: blue header, blue buttons with white text, white cards. */
 
 body {
   font-family: Arial, sans-serif;
   background-color: #f2f5fa;
   margin: 0;
-  padding: 20px;
+  color: #222;
 }
 
-h1 {
+/* blue bar across the top, same as the admin pages */
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background-color: #1a3c6e;
+  color: white;
+  padding: 16px 30px;
+}
+
+header h2 {
+  margin: 0;
+  color: white;
+}
+
+/* log out sits at the right end of the header */
+header .logout {
+  margin: -8px 0 -8px auto;
+  background: none;
+  border: 1px solid white;
+  color: white;
+  padding: 6px 14px;
+  font-size: 15px;
+}
+
+header .logout:hover {
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+/* row of page buttons under the header */
+.user-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 900px;
+  margin: 24px auto 0;
+  padding: 0 20px;
+}
+
+.user-nav a {
+  flex: 1 1 150px;
   text-align: center;
-  color: #1a3c6e;
+  margin: 0;
 }
 
+/* the page you're on: white with blue text */
+.user-nav a[aria-current="page"] {
+  background-color: white;
+  border: 1px solid #1a3c6e;
+  color: #1a3c6e;
+  font-weight: bold;
+}
+
+main {
+  max-width: 900px;
+  margin: 24px auto;
+  padding: 0 20px;
+}
+
+h1,
 h2 {
   color: #1a3c6e;
 }
 
-select {
-  width: 100%;
-  padding: 8px;
-  font-size: 16px;
-  margin-bottom: 16px;
+h1 {
+  margin-top: 0;
 }
 
-/* the box that shows description, wait time, and people waiting */
-#serviceInfo {
+/* white cards, same as the admin sections */
+section {
   background-color: white;
   border: 1px solid #cccccc;
   border-radius: 6px;
-  padding: 10px;
-  margin-bottom: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
 }
 
-button {
-  padding: 10px 18px;
-  font-size: 16px;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
+section h2 {
+  margin-top: 0;
+}
+
+section ul {
+  list-style: none;
+  padding: 0;
+}
+
+section li {
+  margin-bottom: 6px;
+}
+
+/* blue buttons and button links with white text */
+button,
+main a,
+.user-nav a {
+  display: inline-block;
+  padding: 10px 16px;
   margin: 4px;
-}
-
-#joinButton {
+  border: 1px solid #1a3c6e;
+  border-radius: 4px;
   background-color: #1a3c6e;
   color: white;
+  text-decoration: none;
+  font-size: 15px;
+  cursor: pointer;
+  box-sizing: border-box;
 }
 
-#leaveButton {
-  background-color: #b00020;
-  color: white;
-}
-
-/* the message shown after joining or leaving */
-#message {
-  font-weight: bold;
-  color: #1a3c6e;
+button:hover,
+main a:hover,
+.user-nav a:hover {
+  opacity: 0.85;
 }
 
 /* buttons look faded when they can't be clicked */
@@ -63,22 +127,57 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* the white boxes on the dashboard */
-.box {
-  background-color: white;
-  border: 1px solid #cccccc;
-  border-radius: 6px;
+#leaveButton {
+  background-color: #b00020;
+  border-color: #b00020;
+}
+
+select {
+  width: 100%;
   padding: 10px;
+  font-size: 15px;
+  border: 1px solid #cccccc;
+  border-radius: 4px;
   margin-bottom: 16px;
 }
 
-.box ul {
-  list-style: none;
-  padding: 0;
+/* the box that shows description, wait time, and people waiting */
+#serviceInfo {
+  background-color: #f2f5fa;
+  border: 1px solid #cccccc;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
 }
 
-.box li {
-  margin-bottom: 6px;
+label {
+  display: block;
+  margin-bottom: 5px;
+  font-weight: bold;
+}
+
+/* small grey help text under a field */
+.hint {
+  margin: -8px 0 16px;
+  color: #555555;
+  font-size: 13px;
+}
+
+/* smart feature: tells the visitor their priority moved them up */
+#priorityNote {
+  background-color: #e3f4e9;
+  border: 1px solid #1b6e3c;
+  border-radius: 6px;
+  color: #1b6e3c;
+  font-weight: bold;
+  padding: 10px 14px;
+  margin: 0 0 16px;
+}
+
+/* the message shown after joining or leaving */
+#message {
+  font-weight: bold;
+  color: #1a3c6e;
 }
 
 /* the history table */
@@ -88,7 +187,8 @@ table {
   background-color: white;
 }
 
-th, td {
+th,
+td {
   border: 1px solid #cccccc;
   padding: 8px;
   text-align: left;
@@ -99,11 +199,23 @@ th {
   color: white;
 }
 
-/* the card on the Queue Status screen */
-.card {
-  background-color: white;
-  border: 1px solid #cccccc;
-  border-radius: 6px;
-  padding: 10px;
-  margin-bottom: 16px;
+@media (max-width: 600px) {
+  header {
+    padding: 15px;
+  }
+
+  .user-nav,
+  main {
+    padding: 0 12px;
+  }
+
+  main a,
+  button {
+    width: 100%;
+    margin: 4px 0;
+  }
+
+  header .logout {
+    width: auto;
+  }
 }

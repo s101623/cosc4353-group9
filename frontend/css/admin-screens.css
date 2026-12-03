@@ -404,3 +404,169 @@ header .logout:hover {
         margin: -8px 0 -8px auto;
     }
 }
+
+/* reports page */
+
+.report-note {
+    margin: -6px 0 16px;
+    color: #555555;
+    font-size: 14px;
+}
+
+.report-empty {
+    margin: 0;
+    color: #555555;
+}
+
+/* user participation: one clickable box per visitor */
+.report-grid {
+    display: grid;
+    /* three boxes side by side */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    /* an opened box grows on its own without stretching the boxes beside it */
+    align-items: start;
+}
+
+.report-card {
+    border: 1px solid #cccccc;
+    border-radius: 6px;
+    background-color: white;
+}
+
+.report-card summary {
+    display: block;
+    list-style: none;
+    padding: 10px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+/* hide the default triangle (Safari) */
+.report-card summary::-webkit-details-marker {
+    display: none;
+}
+
+.report-card summary:hover {
+    background-color: #f2f5fa;
+}
+
+.report-card summary:focus-visible {
+    outline: 2px solid #1a3c6e;
+    outline-offset: 2px;
+}
+
+.report-card[open] {
+    border-color: #1a3c6e;
+}
+
+.report-card[open] summary {
+    border-bottom: 1px solid #cccccc;
+    border-radius: 6px 6px 0 0;
+}
+
+.report-card .table-scroll {
+    padding: 10px 12px 12px;
+}
+
+.report-card .report-table {
+    font-size: 13px;
+}
+
+.report-card .report-table th,
+.report-card .report-table td {
+    padding: 4px 6px;
+}
+
+.report-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.report-card-header h3 {
+    margin: 0;
+    color: #1a3c6e;
+    font-size: 15px;
+}
+
+.report-card-header .badge {
+    flex: none;
+    font-size: 12px;
+}
+
+/* arrow in front of the visitor's name, turns down when the box is open */
+.report-card-header h3::before {
+    content: "\25B8";
+    display: inline-block;
+    margin-right: 6px;
+    transition: transform 0.15s;
+}
+
+.report-card[open] .report-card-header h3::before {
+    transform: rotate(90deg);
+}
+
+/* email lines up under the name, past the arrow */
+.report-card-sub {
+    margin: 2px 0 0 16px;
+    color: #555555;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+/* fewer columns when the screen is narrower */
+@media (max-width: 1000px) {
+    .report-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .report-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* spreadsheet-style tables (usage, service activity, visitor history) */
+.report-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.report-table th,
+.report-table td {
+    border: 1px solid #cccccc;
+    padding: 6px 8px;
+    text-align: left;
+}
+
+.report-table th {
+    background-color: #1a3c6e;
+    color: white;
+}
+
+.report-table tbody tr:nth-child(even) {
+    background-color: #f2f5fa;
+}
+
+.report-table tbody tr:hover {
+    background-color: #e4ecf8;
+}
+
+/* number columns line up on the right, like a spreadsheet */
+.report-table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* wide tables scroll sideways on small screens instead of squeezing */
+.table-scroll {
+    overflow-x: auto;
+}
+
+.table-scroll .report-table th {
+    white-space: nowrap;
+}
