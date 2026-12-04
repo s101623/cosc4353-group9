@@ -3,7 +3,7 @@ const loginMessage = document.getElementById("form-message");
 
 attachLiveValidation(loginForm);
 
-loginForm.addEventListener("submit", async function (event) {
+loginForm.addEventListener("submit", function (event) {
   event.preventDefault();
   loginMessage.textContent = "";
 
@@ -11,29 +11,29 @@ loginForm.addEventListener("submit", async function (event) {
     return;
   }
 
-  // the backend checks the account against the database
-  let user;
-  try {
-    const response = await fetch("/api/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        loginId: document.getElementById("login-id").value,
-        password: document.getElementById("password").value
-      })
+  const loginId = document.getElementById("login-id").value;
+  const password = document.getElementById("password").value;
+  fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ loginId: loginId, password: password })
+  })
+    .then(function (res) {
+      return res.json().then(function (data) {
+        return { ok: res.ok, data: data };
+      });
+    })
+    .then(function (result) {
+      // Same message for unknown account and wrong password, so accounts can't be guessed.
+      if (!result.ok) {
+        loginMessage.textContent = "Incorrect login or password.";
+        return;
+      }
+      const user = result.data;
+      sessionStorage.setItem("currentUser", JSON.stringify({ email: user.email, name: user.name, role: user.role }));
+      window.location.href = user.role === "admin" ? "admin-dashboard.html" : "user-dashboard.html";
+    })
+    .catch(function () {
+      loginMessage.textContent = "Could not reach the server. Please try again.";
     });
-    const data = await response.json();
-    if (!response.ok) {
-      // same message for unknown account and wrong password, so accounts can't be guessed
-      loginMessage.textContent = data.error + ".";
-      return;
-    }
-    user = data;
-  } catch (err) {
-    loginMessage.textContent = "Could not reach the server. Please try again.";
-    return;
-  }
-
-  sessionStorage.setItem("currentUser", JSON.stringify({ email: user.email, name: user.name, role: user.role }));
-  window.location.href = user.role === "admin" ? "admin-dashboard.html" : "user-dashboard.html";
 });

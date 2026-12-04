@@ -39,7 +39,6 @@ CREATE TABLE IF NOT EXISTS QueueEntry (
   position  INTEGER NOT NULL CHECK (position >= 1),
   join_time TEXT    NOT NULL DEFAULT (datetime('now')),
   status    TEXT    NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'served', 'canceled')),
-  -- smart feature: the visitor's priority need (see priority.js)
   priority  TEXT    NOT NULL DEFAULT 'none' CHECK (priority IN ('none', 'senior', 'disability', 'pregnant', 'veteran'))
 );
 

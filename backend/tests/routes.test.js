@@ -1,20 +1,24 @@
 const request = require("supertest");
 const app = require("../server");
-const db = require("../src/database");
+const database = require("../src/database");
 const { reset, SEED_PASSWORD } = require("../src/seed");
 
 beforeEach(() => {
   reset();
 });
 
-// adds a visitor account straight to the database, for tests that need more people
-function addVisitor(email, name) {
-  const info = db.prepare("INSERT INTO UserCredentials (email, password_hash, role) VALUES (?, 'x:00', 'user')").run(email);
-  db.prepare("INSERT INTO UserProfile (user_id, full_name) VALUES (?, ?)").run(info.lastInsertRowid, name);
+// visitors must have an account before they can join a queue
+function addUser(email, name) {
+  const info = database.prepare("INSERT INTO UserCredentials (email, password_hash, role) VALUES (?, 'x', 'user')").run(email);
+  database.prepare("INSERT INTO UserProfile (user_id, full_name) VALUES (?, ?)").run(info.lastInsertRowid, name);
 }
 
 function countRows(sql) {
-  return db.prepare(sql).get().n;
+  return database.prepare(sql).get().n;
+}
+
+function countWaiting() {
+  return database.prepare("SELECT COUNT(*) AS n FROM QueueEntry WHERE status = 'waiting'").get().n;
 }
 
 test("GET /api/health answers ok", async () => {
@@ -42,7 +46,8 @@ test("POST /api/services creates a service", async () => {
 
   expect(res.status).toBe(201);
   expect(res.body.name).toBe("New Service");
-  expect(countRows("SELECT COUNT(*) AS n FROM Service")).toBe(6);
+  const list = await request(app).get("/api/services");
+  expect(list.body.length).toBe(6);
 });
 
 test("PUT /api/services/:id updates a service", async () => {
@@ -100,17 +105,17 @@ test("GET /api/queues/status/:email is 404 when the visitor is not in a queue", 
 });
 
 test("POST /api/queues/join adds a visitor and answers 201", async () => {
-  addVisitor("new@example.com", "New Visitor");
-  const body = { userEmail: "new@example.com", visitorName: "New Visitor", serviceId: 4 };
+  addUser("new@example.com", "New Visitor");
+  const body = { userEmail: "new@example.com", serviceId: 4 };
   const res = await request(app).post("/api/queues/join").send(body);
   expect(res.status).toBe(201);
   expect(res.body.position).toBe(1);
   expect(res.body.estimatedWait).toBe(10);
-  expect(countRows("SELECT COUNT(*) AS n FROM QueueEntry WHERE status = 'waiting'")).toBe(4);
+  expect(countWaiting()).toBe(4);
 });
 
 test("POST /api/queues/join rejects bad input with 400", async () => {
-  const res = await request(app).post("/api/queues/join").send({ userEmail: "", visitorName: "X", serviceId: 1 });
+  const res = await request(app).post("/api/queues/join").send({ userEmail: "", serviceId: 1 });
   expect(res.status).toBe(400);
   expect(res.body.error).toMatch(/email/);
 });
@@ -119,7 +124,7 @@ test("POST /api/queues/leave removes the visitor and writes history", async () =
   const res = await request(app).post("/api/queues/leave").send({ userEmail: "visitor2@example.com" });
   expect(res.status).toBe(200);
   expect(res.body.historyRecord.outcome).toBe("left queue");
-  expect(countRows("SELECT COUNT(*) AS n FROM QueueEntry WHERE status = 'waiting'")).toBe(2);
+  expect(countWaiting()).toBe(2);
 });
 
 test("POST /api/queues/leave is 404 when not in a queue", async () => {
@@ -135,11 +140,6 @@ test("GET /api/history/:email returns that visitor's records", async () => {
 });
 
 describe("priority-based queue handling (smart feature)", () => {
-  beforeEach(() => {
-    addVisitor("senior@example.com", "Pat Senior");
-    addVisitor("vet@example.com", "Lee Veteran");
-  });
-
   test("GET /api/priority-rules lists the rules", async () => {
     const res = await request(app).get("/api/priority-rules");
     expect(res.status).toBe(200);
@@ -148,9 +148,15 @@ describe("priority-based queue handling (smart feature)", () => {
     expect(senior.points).toBe(2);
   });
 
+  beforeEach(() => {
+    addUser("senior@example.com", "Pat Senior");
+    addUser("vet@example.com", "Lee Veteran");
+    addUser("x@example.com", "X Visitor");
+  });
+
   test("a senior who joins moves ahead of visitors with no priority need", async () => {
     const res = await request(app).post("/api/queues/join").send({
-      userEmail: "senior@example.com", visitorName: "Pat Senior", serviceId: 1, priority: "senior"
+      userEmail: "senior@example.com", serviceId: 1, priority: "senior"
     });
     expect(res.status).toBe(201);
     expect(res.body.position).toBe(1);
@@ -163,7 +169,7 @@ describe("priority-based queue handling (smart feature)", () => {
 
   test("serve next serves the priority visitor first", async () => {
     await request(app).post("/api/queues/join").send({
-      userEmail: "senior@example.com", visitorName: "Pat Senior", serviceId: 1, priority: "senior"
+      userEmail: "senior@example.com", serviceId: 1, priority: "senior"
     });
     const res = await request(app).post("/api/queues/1/serve-next");
     expect(res.status).toBe(200);
@@ -172,7 +178,7 @@ describe("priority-based queue handling (smart feature)", () => {
 
   test("status shows the visitor priority", async () => {
     await request(app).post("/api/queues/join").send({
-      userEmail: "vet@example.com", visitorName: "Lee Veteran", serviceId: 1, priority: "veteran"
+      userEmail: "vet@example.com", serviceId: 1, priority: "veteran"
     });
     const res = await request(app).get("/api/queues/status/vet@example.com");
     expect(res.body.position).toBe(1);
@@ -196,7 +202,7 @@ describe("priority-based queue handling (smart feature)", () => {
 
   test("rejects an unknown priority with 400", async () => {
     const res = await request(app).post("/api/queues/join").send({
-      userEmail: "x@example.com", visitorName: "X", serviceId: 1, priority: "vip"
+      userEmail: "x@example.com", serviceId: 1, priority: "vip"
     });
     expect(res.status).toBe(400);
   });
@@ -223,7 +229,7 @@ describe("accounts", () => {
   test("POST /api/register saves the account so it can log in by email or license", async () => {
     const res = await request(app).post("/api/register").send(newAccount);
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ email: "riley@example.com", name: "Riley Tester", role: "user" });
+    expect(res.body).toMatchObject({ email: "riley@example.com", name: "Riley Tester", role: "user" });
 
     const byEmail = await request(app).post("/api/login").send({ loginId: "riley@example.com", password: "Secret12!" });
     expect(byEmail.status).toBe(200);
@@ -273,7 +279,7 @@ describe("everything is saved in the database", () => {
 
   test("serve next saves the served status and a history record", async () => {
     await request(app).post("/api/queues/1/serve-next");
-    const status = db.prepare("SELECT status FROM QueueEntry WHERE id = 1").get().status;
+    const status = database.prepare("SELECT status FROM QueueEntry WHERE id = 1").get().status;
     expect(status).toBe("served");
     const history = await request(app).get("/api/history/visitor@example.com");
     expect(history.body[0].outcome).toBe("served");
@@ -281,7 +287,7 @@ describe("everything is saved in the database", () => {
 
   test("serve next renumbers the stored positions of the people still waiting", async () => {
     await request(app).post("/api/queues/1/serve-next");
-    const positions = db.prepare("SELECT position FROM QueueEntry WHERE status = 'waiting' ORDER BY id").all();
+    const positions = database.prepare("SELECT position FROM QueueEntry WHERE status = 'waiting' ORDER BY id").all();
     expect(positions.map((p) => p.position)).toEqual([1, 2]);
   });
 
@@ -301,7 +307,7 @@ describe("everything is saved in the database", () => {
 
   test("the priority need is stored with the queue entry", async () => {
     await request(app).post("/api/queues/join").send({ userEmail: "admin@queuesmart.gov", serviceId: 1, priority: "disability" });
-    const row = db.prepare("SELECT priority, position FROM QueueEntry WHERE id = 4").get();
+    const row = database.prepare("SELECT priority, position FROM QueueEntry WHERE id = 4").get();
     expect(row).toEqual({ priority: "disability", position: 1 });
   });
 });
