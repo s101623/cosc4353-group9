@@ -4,7 +4,7 @@ const express = require("express");
 const database = require("./database");
 const { joinQueue, leaveQueue, getQueueList, getQueueStatus, previewPosition, serveNext } = require("./queueDb");
 const { getUserHistory } = require("./historyDb");
-const { getUserNotifications, notifyJoined } = require("./notificationsDb");
+const { getUserNotifications, notifyJoined, notifyLeft, notifyServed, markNotificationRead, markAllNotificationsRead } = require("./notificationsDb");
 const { listServices, getService, createService, updateService } = require("./servicesDb");
 const { registerUser } = require("./authDb");
 const { loginUser } = require("./loginDb");
@@ -107,7 +107,9 @@ router.post("/queues/:serviceId/serve-next", function (req, res) {
     if (!Number.isInteger(serviceId)) {
       return res.status(400).json({ error: "Service id must be a number" });
     }
-    res.json(serveNext(database, serviceId));
+    const served = serveNext(database, serviceId);
+    notifyServed(database, served.userEmail, getService(database, serviceId).name);
+    res.json(served);
   } catch (err) {
     sendError(res, err);
   }
@@ -126,7 +128,9 @@ router.post("/queues/join", function (req, res) {
 
 router.post("/queues/leave", function (req, res) {
   try {
-    res.json(leaveQueue(database, req.body.userEmail));
+    const result = leaveQueue(database, req.body.userEmail);
+    notifyLeft(database, result.removedEntry.userEmail, result.historyRecord.serviceName);
+    res.json(result);
   } catch (err) {
     sendError(res, err);
   }
@@ -152,6 +156,23 @@ router.get("/history/:email", function (req, res) {
 router.get("/notifications/:email", function (req, res) {
   try {
     res.json(getUserNotifications(database, req.params.email));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// a visitor marks one notification, or all of them, as read
+router.post("/notifications/:email/read-all", function (req, res) {
+  try {
+    res.json(markAllNotificationsRead(database, req.params.email));
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+router.post("/notifications/:email/:id/read", function (req, res) {
+  try {
+    res.json(markNotificationRead(database, req.params.email, Number(req.params.id)));
   } catch (err) {
     sendError(res, err);
   }

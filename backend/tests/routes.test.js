@@ -334,3 +334,38 @@ describe("reports read live data", () => {
     expect(res.body[0]).toMatchObject({ fullName: "Jordan Visitor", outcome: "left queue" });
   });
 });
+
+describe("marking notifications as read", () => {
+  test("POST /api/notifications/:email/:id/read marks one as read", async () => {
+    const res = await request(app).post("/api/notifications/visitor@example.com/1/read");
+    expect(res.status).toBe(200);
+    expect(res.body.read).toBe(true);
+    const list = await request(app).get("/api/notifications/visitor@example.com");
+    expect(list.body[0].read).toBe(true);
+  });
+
+  test("marking someone else's or a missing notification is 404", async () => {
+    expect((await request(app).post("/api/notifications/visitor2@example.com/1/read")).status).toBe(404);
+    expect((await request(app).post("/api/notifications/visitor@example.com/99/read")).status).toBe(404);
+  });
+
+  test("POST /api/notifications/:email/read-all marks them all", async () => {
+    const res = await request(app).post("/api/notifications/visitor@example.com/read-all");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ marked: 1 });
+  });
+});
+
+test("leaving a queue sends the visitor a notification", async () => {
+  await request(app).post("/api/queues/leave").send({ userEmail: "visitor2@example.com" });
+  const res = await request(app).get("/api/notifications/visitor2@example.com");
+  expect(res.body[0].message).toBe("You left the queue for Driver License Renewal.");
+  expect(res.body[0].read).toBe(false);
+});
+
+test("being served sends the visitor a notification", async () => {
+  await request(app).post("/api/queues/1/serve-next");
+  const res = await request(app).get("/api/notifications/visitor@example.com");
+  expect(res.body[0].message).toBe("You have been served for Driver License Renewal.");
+  expect(res.body[0].read).toBe(false);
+});

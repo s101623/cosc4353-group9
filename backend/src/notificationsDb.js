@@ -60,6 +60,28 @@ function notifyJoined(db, userEmail, serviceName) {
   });
 }
 
+function notifyLeft(db, userEmail, serviceName) {
+  if (typeof serviceName !== "string" || serviceName.trim() === "") {
+    throw new Error("Service name is required");
+  }
+  return addNotification(db, {
+    userEmail: userEmail,
+    type: "queue update",
+    message: "You left the queue for " + serviceName + "."
+  });
+}
+
+function notifyServed(db, userEmail, serviceName) {
+  if (typeof serviceName !== "string" || serviceName.trim() === "") {
+    throw new Error("Service name is required");
+  }
+  return addNotification(db, {
+    userEmail: userEmail,
+    type: "status change",
+    message: "You have been served for " + serviceName + "."
+  });
+}
+
 function notifyAlmostReady(db, userEmail, serviceName) {
   if (typeof serviceName !== "string" || serviceName.trim() === "") {
     throw new Error("Service name is required");
@@ -70,4 +92,51 @@ function notifyAlmostReady(db, userEmail, serviceName) {
     message: "Almost ready. You are next for " + serviceName + "."
   });
 }
-module.exports = { addNotification, getUserNotifications, notifyJoined, notifyAlmostReady };
+// marks one of this visitor's notifications as read (the Notification.status column becomes 'viewed')
+function markNotificationRead(db, userEmail, notificationId) {
+  if (!db) {
+    throw new Error("A database is required");
+  }
+  if (typeof userEmail !== "string" || userEmail.trim() === "") {
+    throw new Error("User email is required");
+  }
+  if (!Number.isInteger(notificationId)) {
+    throw new Error("Notification id must be a whole number");
+  }
+
+  // only the visitor the notification belongs to can mark it
+  const userId = findUserId(db, userEmail);
+  const result = db
+    .prepare("UPDATE Notification SET status = 'viewed' WHERE id = ? AND user_id = ?")
+    .run(notificationId, userId);
+  if (result.changes === 0) {
+    throw new Error("That notification does not exist");
+  }
+
+  return getUserNotifications(db, userEmail).find(function (n) { return n.id === notificationId; });
+}
+
+// marks every one of this visitor's notifications as read, and says how many changed
+function markAllNotificationsRead(db, userEmail) {
+  if (!db) {
+    throw new Error("A database is required");
+  }
+  if (typeof userEmail !== "string" || userEmail.trim() === "") {
+    throw new Error("User email is required");
+  }
+  const result = db
+    .prepare("UPDATE Notification SET status = 'viewed' WHERE status = 'sent' AND user_id = ?")
+    .run(findUserId(db, userEmail));
+  return { marked: result.changes };
+}
+
+module.exports = {
+  addNotification,
+  getUserNotifications,
+  notifyJoined,
+  notifyLeft,
+  notifyServed,
+  notifyAlmostReady,
+  markNotificationRead,
+  markAllNotificationsRead
+};

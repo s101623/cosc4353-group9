@@ -98,6 +98,18 @@ section li {
   margin-bottom: 6px;
 }
 
+/* notifications: unread ones are bold with a small Mark as Read button beside them */
+.notification-unread {
+  font-weight: bold;
+}
+
+/* the checkbox and its text sit on one line (labels are normally bold blocks on these screens) */
+#notificationList label {
+  display: inline;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
 /* blue buttons and button links with white text */
 button,
 main a,
