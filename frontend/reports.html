@@ -25,6 +25,16 @@
             <h1>Reports</h1>
 
             <section>
+                <h2>Download Reports</h2>
+                <p class="report-note">Save a report as a CSV file that opens in Excel or Google Sheets.</p>
+                <p class="report-downloads">
+                    <a href="/api/reports/export?type=stats" download>Usage statistics (CSV)</a> |
+                    <a href="/api/reports/export?type=services" download>Service and queue activity (CSV)</a> |
+                    <a href="/api/reports/export?type=users" download>User participation history (CSV)</a>
+                </p>
+            </section>
+
+            <section>
                 <h2>Usage Statistics</h2>
                 <p class="report-note">Totals across every service right now.</p>
                 <div id="stats-report"></div>
@@ -45,6 +55,7 @@
     </div>
 
     <script src="js/mock-data.js"></script>
+    <script src="js/admin-guard.js"></script>
     <script src="js/logout.js"></script>
     <script src="js/reports.js"></script>
 </body>

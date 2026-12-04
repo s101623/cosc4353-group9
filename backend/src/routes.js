@@ -9,6 +9,7 @@ const { listServices, getService, createService, updateService } = require("./se
 const { registerUser } = require("./authDb");
 const { loginUser } = require("./loginDb");
 const { getUserParticipation, getServiceActivity, getUsageStats } = require("./reportsDb");
+const { buildReportCsv } = require("./reportsCsv");
 const { listPriorityRules, MAX_TIMES_PASSED } = require("./priority");
 
 const router = express.Router();
@@ -168,4 +169,16 @@ router.get("/reports/services", function (req, res) {
 
 router.get("/reports/stats", function (req, res) {
   res.json(getUsageStats(database));
+});
+
+// Download a report as a CSV file (type is stats, services or users)
+router.get("/reports/export", function (req, res) {
+  try {
+    const csv = buildReportCsv(database, req.query.type);
+    res.set("Content-Type", "text/csv; charset=utf-8");
+    res.set("Content-Disposition", 'attachment; filename="queuesmart-' + req.query.type + '-report.csv"');
+    res.send(csv);
+  } catch (err) {
+    sendError(res, err);
+  }
 });
