@@ -1,11 +1,6 @@
-// Service management module.
-// Same rules as services.js, but the services are stored in the Service table.
+// Service module. Same rules as services.js, but saved in the Service table.
 const { validateService } = require("./services");
 
-const SELECT_SERVICE =
-  "SELECT id, name, description, duration, priority, is_open FROM Service";
-
-// turns a Service row into the shape the front end uses
 function toService(row) {
   return {
     id: row.id,
@@ -21,31 +16,23 @@ function listServices(db) {
   if (!db) {
     throw new Error("A database is required");
   }
-  return db.prepare(SELECT_SERVICE + " ORDER BY id").all().map(toService);
+  return db.prepare("SELECT * FROM Service ORDER BY id").all().map(toService);
 }
 
-// one service, or null if there is no service with that id
 function getService(db, serviceId) {
-  if (!db) {
-    throw new Error("A database is required");
-  }
-  const row = db.prepare(SELECT_SERVICE + " WHERE id = ?").get(serviceId);
+  const row = db.prepare("SELECT * FROM Service WHERE id = ?").get(serviceId);
   return row === undefined ? null : toService(row);
-}
-
-function nameTaken(db, name, exceptId) {
-  const row = db.prepare("SELECT id FROM Service WHERE lower(name) = lower(?) AND id != ?").get(name, exceptId);
-  return row !== undefined;
 }
 
 function createService(db, service) {
   if (!db || !service) {
-    throw new Error("A database and service details are required");
+    throw new Error("A database and a service are required");
   }
   validateService(service);
+
   const name = service.name.trim();
-  if (nameTaken(db, name, 0)) {
-    throw new Error("A service with that name already exists.");
+  if (db.prepare("SELECT id FROM Service WHERE lower(name) = lower(?)").get(name) !== undefined) {
+    throw new Error("A service with this name already exists.");
   }
 
   // the service and its queue are saved together, or neither is
@@ -61,22 +48,24 @@ function createService(db, service) {
 
 function updateService(db, serviceId, updates) {
   if (!db || !updates) {
-    throw new Error("A database and updates are required");
+    throw new Error("A database and the updates are required");
   }
-  const service = getService(db, serviceId);
-  if (service === null) {
+  const current = getService(db, serviceId);
+  if (current === null) {
     throw new Error("That service does not exist");
   }
 
-  const updated = Object.assign({}, service, updates);
-  validateService(updated);
-  const name = updated.name.trim();
-  if (nameTaken(db, name, serviceId)) {
-    throw new Error("A service with that name already exists.");
+  const merged = Object.assign({}, current, updates);
+  validateService(merged);
+
+  const name = merged.name.trim();
+  const clash = db.prepare("SELECT id FROM Service WHERE lower(name) = lower(?) AND id != ?").get(name, serviceId);
+  if (clash !== undefined) {
+    throw new Error("A service with this name already exists.");
   }
 
   db.prepare("UPDATE Service SET name = ?, description = ?, duration = ?, priority = ? WHERE id = ?")
-    .run(name, updated.description.trim(), updated.duration, updated.priority, serviceId);
+    .run(name, merged.description.trim(), merged.duration, merged.priority, serviceId);
   return getService(db, serviceId);
 }
 
