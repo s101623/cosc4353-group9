@@ -301,8 +301,19 @@ a:hover {
     margin-bottom: 12px;
 }
 
-.queue-card h3 {
+.queue-card h3,
+.queue-card h4 {
     margin-top: 0;
+}
+
+/* the "button { display: inline-block }" rule would otherwise keep hidden buttons visible */
+button[hidden] {
+    display: none;
+}
+
+/* All Services view: one block per service */
+.queue-group {
+    margin-bottom: 25px;
 }
 
 #queue-summary {
