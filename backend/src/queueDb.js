@@ -1,7 +1,8 @@
-// Queue module, database version (join and leave).
+// Queue module, database version (join, leave, status, serve next).
 const { calculateWaitTime } = require("./waitTime");
 const { addHistoryRecord } = require("./historyDb");
 const { findUserId } = require("./dbHelpers");
+const { isValidPriority, orderQueue, getPriorityCategory, getPriorityLabel } = require("./priority");
 
 function getNow() {
   return new Date().toISOString().slice(0, 16).replace("T", " ");
@@ -11,7 +12,7 @@ function getNow() {
 function findActiveEntry(db, userId) {
   const row = db
     .prepare(
-      "SELECT qe.id, qe.queue_id, qe.join_time, qe.status, q.service_id " +
+      "SELECT qe.id, qe.queue_id, qe.join_time, qe.status, qe.priority, q.service_id " +
       "FROM QueueEntry qe JOIN Queue q ON q.id = qe.queue_id " +
       "WHERE qe.user_id = ? AND qe.status = 'waiting'"
     )
@@ -19,19 +20,49 @@ function findActiveEntry(db, userId) {
   return row === undefined ? null : row;
 }
 
-// position in line = how many people are waiting ahead of this entry, plus 1
+// everyone waiting for one service, in the order they will be served (priority rules, then join time)
+function getServiceQueue(db, serviceId) {
+  const rows = db
+    .prepare(
+      "SELECT qe.id, q.service_id AS serviceId, COALESCE(up.full_name, u.email) AS visitorName, " +
+      "u.email AS userEmail, qe.join_time AS joinedAt, qe.status, qe.priority " +
+      "FROM QueueEntry qe " +
+      "JOIN Queue q ON q.id = qe.queue_id " +
+      "JOIN UserCredentials u ON u.id = qe.user_id " +
+      "LEFT JOIN UserProfile up ON up.user_id = u.id " +
+      "WHERE q.service_id = ? AND qe.status = 'waiting'"
+    )
+    .all(serviceId);
+  return orderQueue(rows);
+}
+
+// the same list with each person's position and priority label, for the admin queue screen
+function getQueueList(db, serviceId) {
+  return getServiceQueue(db, serviceId).map(function (entry, index) {
+    const priority = getPriorityCategory(entry);
+    return Object.assign({}, entry, {
+      position: index + 1,
+      priority: priority,
+      priorityLabel: getPriorityLabel(priority)
+    });
+  });
+}
+
+// position in line = place in the serving order
 function getQueuePosition(db, entryId) {
-  const entry = db.prepare("SELECT id, queue_id, join_time FROM QueueEntry WHERE id = ?").get(entryId);
+  const entry = db
+    .prepare("SELECT qe.id, q.service_id FROM QueueEntry qe JOIN Queue q ON q.id = qe.queue_id WHERE qe.id = ?")
+    .get(entryId);
   if (entry === undefined) {
     throw new Error("That queue entry does not exist");
   }
-  const ahead = db
-    .prepare(
-      "SELECT COUNT(*) AS n FROM QueueEntry WHERE queue_id = ? AND status = 'waiting' " +
-      "AND (join_time < ? OR (join_time = ? AND id < ?))"
-    )
-    .get(entry.queue_id, entry.join_time, entry.join_time, entry.id).n;
-  return ahead + 1;
+  const order = getServiceQueue(db, entry.service_id);
+  for (let i = 0; i < order.length; i++) {
+    if (order[i].id === entryId) {
+      return i + 1;
+    }
+  }
+  throw new Error("That queue entry is not waiting");
 }
 
 function joinQueue(db, request) {
@@ -46,6 +77,11 @@ function joinQueue(db, request) {
   }
   if (typeof request.serviceId !== "number") {
     throw new Error("Service id must be a number");
+  }
+  // priority need is optional; leaving it out means "none"
+  const priority = request.priority === undefined ? "none" : request.priority;
+  if (!isValidPriority(priority)) {
+    throw new Error("Priority must be one of the listed types");
   }
 
   const service = db.prepare("SELECT id, name, duration, is_open FROM Service WHERE id = ?").get(request.serviceId);
@@ -76,8 +112,8 @@ function joinQueue(db, request) {
     .get(queue.id).n;
   const joinedAt = getNow();
   const info = db
-    .prepare("INSERT INTO QueueEntry (queue_id, user_id, position, join_time) VALUES (?, ?, ?, ?)")
-    .run(queue.id, userId, waitingNow + 1, joinedAt);
+    .prepare("INSERT INTO QueueEntry (queue_id, user_id, position, join_time, priority) VALUES (?, ?, ?, ?, ?)")
+    .run(queue.id, userId, waitingNow + 1, joinedAt, priority);
   const entryId = Number(info.lastInsertRowid);
 
   const position = getQueuePosition(db, entryId);
@@ -89,7 +125,8 @@ function joinQueue(db, request) {
     visitorName: profile === undefined ? request.userEmail : profile.full_name,
     userEmail: request.userEmail,
     joinedAt: joinedAt,
-    status: "waiting"
+    status: "waiting",
+    priority: priority
   };
   return { entry: entry, position: position, estimatedWait: calculateWaitTime(position, service.duration) };
 }
@@ -128,9 +165,97 @@ function leaveQueue(db, userEmail) {
     serviceId: entry.service_id,
     userEmail: userEmail,
     joinedAt: entry.join_time,
-    status: "canceled"
+    status: "canceled",
+    priority: entry.priority
   };
   return { removedEntry: removedEntry, historyRecord: record };
 }
 
-module.exports = { joinQueue, leaveQueue, getQueuePosition };
+// what the Queue Status screen shows for one visitor
+function getQueueStatus(db, userEmail) {
+  if (!db) {
+    throw new Error("A database is required");
+  }
+  if (typeof userEmail !== "string" || userEmail.trim() === "") {
+    throw new Error("User email is required");
+  }
+  const userId = findUserId(db, userEmail);
+  const entry = userId === null ? null : findActiveEntry(db, userId);
+  if (entry === null) {
+    throw new Error("You are not in a queue right now");
+  }
+  const service = db.prepare("SELECT name, duration FROM Service WHERE id = ?").get(entry.service_id);
+  const position = getQueuePosition(db, entry.id);
+  return {
+    serviceName: service.name,
+    position: position,
+    estimatedWait: calculateWaitTime(position, service.duration),
+    status: entry.status,
+    priorityLabel: getPriorityLabel(getPriorityCategory(entry))
+  };
+}
+
+// where a visitor would land if they joined now with this priority need
+function previewPosition(db, serviceId, priority) {
+  if (!db) {
+    throw new Error("A database is required");
+  }
+  const service = db.prepare("SELECT id, duration FROM Service WHERE id = ?").get(serviceId);
+  if (service === undefined) {
+    throw new Error("That service does not exist");
+  }
+  const category = priority === undefined ? "none" : priority;
+  if (!isValidPriority(category)) {
+    throw new Error("Priority must be one of the listed types");
+  }
+  const waiting = getServiceQueue(db, service.id);
+  const pretend = { id: Number.MAX_SAFE_INTEGER, joinedAt: getNow(), status: "waiting", priority: category };
+  const order = orderQueue(waiting.concat([pretend]));
+  const position = order.indexOf(pretend) + 1;
+  return {
+    position: position,
+    peopleWaiting: waiting.length,
+    estimatedWait: calculateWaitTime(position, service.duration)
+  };
+}
+
+// admin: serve the first visitor in the serving order and record it in their history
+function serveNext(db, serviceId) {
+  if (!db) {
+    throw new Error("A database is required");
+  }
+  const service = db.prepare("SELECT id, name FROM Service WHERE id = ?").get(serviceId);
+  if (service === undefined) {
+    throw new Error("That service does not exist");
+  }
+  const waiting = getServiceQueue(db, service.id);
+  if (waiting.length === 0) {
+    throw new Error("No users are waiting in this queue.");
+  }
+  const next = waiting[0];
+
+  // both changes happen together, or neither happens
+  const serve = db.transaction(function () {
+    db.prepare("UPDATE QueueEntry SET status = 'served' WHERE id = ?").run(next.id);
+    addHistoryRecord(db, {
+      userEmail: next.userEmail,
+      date: getNow().slice(0, 10),
+      serviceName: service.name,
+      outcome: "served"
+    });
+  });
+  serve();
+
+  return Object.assign({}, next, { status: "served" });
+}
+
+module.exports = {
+  joinQueue,
+  leaveQueue,
+  getQueuePosition,
+  getServiceQueue,
+  getQueueList,
+  getQueueStatus,
+  previewPosition,
+  serveNext
+};

@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS QueueEntry (
   user_id   INTEGER NOT NULL REFERENCES UserCredentials(id),
   position  INTEGER NOT NULL CHECK (position >= 1),
   join_time TEXT    NOT NULL DEFAULT (datetime('now')),
-  status    TEXT    NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'served', 'canceled'))
+  status    TEXT    NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'served', 'canceled')),
+  priority  TEXT    NOT NULL DEFAULT 'none' CHECK (priority IN ('none', 'senior', 'disability', 'pregnant', 'veteran'))
 );
 
 CREATE TABLE IF NOT EXISTS Notification (

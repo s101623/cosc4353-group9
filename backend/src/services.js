@@ -69,6 +69,7 @@ function listServices(services) {
 }
 
 module.exports = {
+    validateService,
     createService,
     updateService,
     listServices

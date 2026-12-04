@@ -1,10 +1,21 @@
 const request = require("supertest");
 const app = require("../server");
-const db = require("../src/data");
+const database = require("../src/database");
+const { reset } = require("../src/seed");
 
 beforeEach(() => {
-  db.reset();
+  reset();
 });
+
+// visitors must have an account before they can join a queue
+function addUser(email, name) {
+  const info = database.prepare("INSERT INTO UserCredentials (email, password_hash, role) VALUES (?, 'x', 'user')").run(email);
+  database.prepare("INSERT INTO UserProfile (user_id, full_name) VALUES (?, ?)").run(info.lastInsertRowid, name);
+}
+
+function countWaiting() {
+  return database.prepare("SELECT COUNT(*) AS n FROM QueueEntry WHERE status = 'waiting'").get().n;
+}
 
 test("GET /api/health answers ok", async () => {
   const res = await request(app).get("/api/health");
@@ -31,7 +42,8 @@ test("POST /api/services creates a service", async () => {
 
   expect(res.status).toBe(201);
   expect(res.body.name).toBe("New Service");
-  expect(db.services.length).toBe(6);
+  const list = await request(app).get("/api/services");
+  expect(list.body.length).toBe(6);
 });
 
 test("PUT /api/services/:id updates a service", async () => {
@@ -89,16 +101,17 @@ test("GET /api/queues/status/:email is 404 when the visitor is not in a queue", 
 });
 
 test("POST /api/queues/join adds a visitor and answers 201", async () => {
-  const body = { userEmail: "new@example.com", visitorName: "New Visitor", serviceId: 4 };
+  addUser("new@example.com", "New Visitor");
+  const body = { userEmail: "new@example.com", serviceId: 4 };
   const res = await request(app).post("/api/queues/join").send(body);
   expect(res.status).toBe(201);
   expect(res.body.position).toBe(1);
   expect(res.body.estimatedWait).toBe(10);
-  expect(db.queueEntries.length).toBe(4);
+  expect(countWaiting()).toBe(4);
 });
 
 test("POST /api/queues/join rejects bad input with 400", async () => {
-  const res = await request(app).post("/api/queues/join").send({ userEmail: "", visitorName: "X", serviceId: 1 });
+  const res = await request(app).post("/api/queues/join").send({ userEmail: "", serviceId: 1 });
   expect(res.status).toBe(400);
   expect(res.body.error).toMatch(/email/);
 });
@@ -107,7 +120,7 @@ test("POST /api/queues/leave removes the visitor and writes history", async () =
   const res = await request(app).post("/api/queues/leave").send({ userEmail: "visitor2@example.com" });
   expect(res.status).toBe(200);
   expect(res.body.historyRecord.outcome).toBe("left queue");
-  expect(db.queueEntries.length).toBe(2);
+  expect(countWaiting()).toBe(2);
 });
 
 test("POST /api/queues/leave is 404 when not in a queue", async () => {
@@ -131,9 +144,15 @@ describe("priority-based queue handling (smart feature)", () => {
     expect(senior.points).toBe(2);
   });
 
+  beforeEach(() => {
+    addUser("senior@example.com", "Pat Senior");
+    addUser("vet@example.com", "Lee Veteran");
+    addUser("x@example.com", "X Visitor");
+  });
+
   test("a senior who joins moves ahead of visitors with no priority need", async () => {
     const res = await request(app).post("/api/queues/join").send({
-      userEmail: "senior@example.com", visitorName: "Pat Senior", serviceId: 1, priority: "senior"
+      userEmail: "senior@example.com", serviceId: 1, priority: "senior"
     });
     expect(res.status).toBe(201);
     expect(res.body.position).toBe(1);
@@ -146,7 +165,7 @@ describe("priority-based queue handling (smart feature)", () => {
 
   test("serve next serves the priority visitor first", async () => {
     await request(app).post("/api/queues/join").send({
-      userEmail: "senior@example.com", visitorName: "Pat Senior", serviceId: 1, priority: "senior"
+      userEmail: "senior@example.com", serviceId: 1, priority: "senior"
     });
     const res = await request(app).post("/api/queues/1/serve-next");
     expect(res.status).toBe(200);
@@ -155,7 +174,7 @@ describe("priority-based queue handling (smart feature)", () => {
 
   test("status shows the visitor priority", async () => {
     await request(app).post("/api/queues/join").send({
-      userEmail: "vet@example.com", visitorName: "Lee Veteran", serviceId: 1, priority: "veteran"
+      userEmail: "vet@example.com", serviceId: 1, priority: "veteran"
     });
     const res = await request(app).get("/api/queues/status/vet@example.com");
     expect(res.body.position).toBe(1);
@@ -179,7 +198,7 @@ describe("priority-based queue handling (smart feature)", () => {
 
   test("rejects an unknown priority with 400", async () => {
     const res = await request(app).post("/api/queues/join").send({
-      userEmail: "x@example.com", visitorName: "X", serviceId: 1, priority: "vip"
+      userEmail: "x@example.com", serviceId: 1, priority: "vip"
     });
     expect(res.status).toBe(400);
   });
