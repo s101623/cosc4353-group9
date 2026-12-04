@@ -1,3 +1,8 @@
+// NO LONGER USED: this was the in-memory data store from A3.
+// The API now reads and saves everything in the SQLite database (see database.js and the *Db modules).
+// Kept commented out for reference only.
+
+/*
 // In-memory data store (A3). Seeded with the same records as frontend/js/mock-data.js.
 // A real database replaces this file in A4.
 
@@ -45,3 +50,4 @@ db.reset = function () {
 };
 
 module.exports = db;
+*/

@@ -1,10 +1,21 @@
 const request = require("supertest");
 const app = require("../server");
-const db = require("../src/data");
+const db = require("../src/database");
+const { reset, SEED_PASSWORD } = require("../src/seed");
 
 beforeEach(() => {
-  db.reset();
+  reset();
 });
+
+// adds a visitor account straight to the database, for tests that need more people
+function addVisitor(email, name) {
+  const info = db.prepare("INSERT INTO UserCredentials (email, password_hash, role) VALUES (?, 'x:00', 'user')").run(email);
+  db.prepare("INSERT INTO UserProfile (user_id, full_name) VALUES (?, ?)").run(info.lastInsertRowid, name);
+}
+
+function countRows(sql) {
+  return db.prepare(sql).get().n;
+}
 
 test("GET /api/health answers ok", async () => {
   const res = await request(app).get("/api/health");
@@ -31,7 +42,7 @@ test("POST /api/services creates a service", async () => {
 
   expect(res.status).toBe(201);
   expect(res.body.name).toBe("New Service");
-  expect(db.services.length).toBe(6);
+  expect(countRows("SELECT COUNT(*) AS n FROM Service")).toBe(6);
 });
 
 test("PUT /api/services/:id updates a service", async () => {
@@ -89,12 +100,13 @@ test("GET /api/queues/status/:email is 404 when the visitor is not in a queue", 
 });
 
 test("POST /api/queues/join adds a visitor and answers 201", async () => {
+  addVisitor("new@example.com", "New Visitor");
   const body = { userEmail: "new@example.com", visitorName: "New Visitor", serviceId: 4 };
   const res = await request(app).post("/api/queues/join").send(body);
   expect(res.status).toBe(201);
   expect(res.body.position).toBe(1);
   expect(res.body.estimatedWait).toBe(10);
-  expect(db.queueEntries.length).toBe(4);
+  expect(countRows("SELECT COUNT(*) AS n FROM QueueEntry WHERE status = 'waiting'")).toBe(4);
 });
 
 test("POST /api/queues/join rejects bad input with 400", async () => {
@@ -107,7 +119,7 @@ test("POST /api/queues/leave removes the visitor and writes history", async () =
   const res = await request(app).post("/api/queues/leave").send({ userEmail: "visitor2@example.com" });
   expect(res.status).toBe(200);
   expect(res.body.historyRecord.outcome).toBe("left queue");
-  expect(db.queueEntries.length).toBe(2);
+  expect(countRows("SELECT COUNT(*) AS n FROM QueueEntry WHERE status = 'waiting'")).toBe(2);
 });
 
 test("POST /api/queues/leave is 404 when not in a queue", async () => {
@@ -123,6 +135,11 @@ test("GET /api/history/:email returns that visitor's records", async () => {
 });
 
 describe("priority-based queue handling (smart feature)", () => {
+  beforeEach(() => {
+    addVisitor("senior@example.com", "Pat Senior");
+    addVisitor("vet@example.com", "Lee Veteran");
+  });
+
   test("GET /api/priority-rules lists the rules", async () => {
     const res = await request(app).get("/api/priority-rules");
     expect(res.status).toBe(200);
@@ -182,5 +199,132 @@ describe("priority-based queue handling (smart feature)", () => {
       userEmail: "x@example.com", visitorName: "X", serviceId: 1, priority: "vip"
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("accounts", () => {
+  const newAccount = {
+    firstName: "Riley", middleName: "", lastName: "Tester", dob: "1990-05-05",
+    license: "12345678", email: "Riley@Example.com", password: "Secret12!"
+  };
+
+  test("POST /api/login logs in a seeded account by email", async () => {
+    const res = await request(app).post("/api/login").send({ loginId: "admin@queuesmart.gov", password: SEED_PASSWORD });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ email: "admin@queuesmart.gov", name: "Dana Staff", role: "admin" });
+  });
+
+  test("POST /api/login answers 401 for a wrong password", async () => {
+    const res = await request(app).post("/api/login").send({ loginId: "visitor@example.com", password: "nope1234!" });
+    expect(res.status).toBe(401);
+    expect(res.body.error).toMatch(/Incorrect login or password/);
+  });
+
+  test("POST /api/register saves the account so it can log in by email or license", async () => {
+    const res = await request(app).post("/api/register").send(newAccount);
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ email: "riley@example.com", name: "Riley Tester", role: "user" });
+
+    const byEmail = await request(app).post("/api/login").send({ loginId: "riley@example.com", password: "Secret12!" });
+    expect(byEmail.status).toBe(200);
+    const byLicense = await request(app).post("/api/login").send({ loginId: "12345678", password: "Secret12!" });
+    expect(byLicense.body.email).toBe("riley@example.com");
+  });
+
+  test("POST /api/register rejects a duplicate email with 400", async () => {
+    await request(app).post("/api/register").send(newAccount);
+    const res = await request(app).post("/api/register").send(Object.assign({}, newAccount, { license: "999" }));
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/email already exists/);
+  });
+
+  test("a newly registered visitor can join a queue", async () => {
+    await request(app).post("/api/register").send(newAccount);
+    const res = await request(app).post("/api/queues/join").send({ userEmail: "riley@example.com", serviceId: 2 });
+    expect(res.status).toBe(201);
+    expect(res.body.entry.visitorName).toBe("Riley Tester");
+  });
+});
+
+describe("everything is saved in the database", () => {
+  test("a created service gets its own queue and can be joined", async () => {
+    const created = await request(app).post("/api/services").send({
+      name: "Title Transfer", description: "Transfer a vehicle title", duration: 12, priority: "low"
+    });
+    expect(created.body.isOpen).toBe(true);
+    expect(countRows("SELECT COUNT(*) AS n FROM Queue WHERE service_id = " + created.body.id)).toBe(1);
+
+    const joined = await request(app).post("/api/queues/join").send({ userEmail: "admin@queuesmart.gov", serviceId: created.body.id });
+    expect(joined.body.estimatedWait).toBe(12);
+  });
+
+  test("service names must be unique", async () => {
+    const res = await request(app).post("/api/services").send({
+      name: "passport application", description: "Duplicate", duration: 10, priority: "low"
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/already exists/);
+  });
+
+  test("PUT /api/services/:id is 404 for an unknown service and 400 for a bad id", async () => {
+    expect((await request(app).put("/api/services/99").send({ duration: 5 })).status).toBe(404);
+    expect((await request(app).put("/api/services/abc").send({ duration: 5 })).status).toBe(400);
+  });
+
+  test("serve next saves the served status and a history record", async () => {
+    await request(app).post("/api/queues/1/serve-next");
+    const status = db.prepare("SELECT status FROM QueueEntry WHERE id = 1").get().status;
+    expect(status).toBe("served");
+    const history = await request(app).get("/api/history/visitor@example.com");
+    expect(history.body[0].outcome).toBe("served");
+  });
+
+  test("serve next renumbers the stored positions of the people still waiting", async () => {
+    await request(app).post("/api/queues/1/serve-next");
+    const positions = db.prepare("SELECT position FROM QueueEntry WHERE status = 'waiting' ORDER BY id").all();
+    expect(positions.map((p) => p.position)).toEqual([1, 2]);
+  });
+
+  test("serve next answers 400 for an empty queue, 404 for an unknown service, 400 for a bad id", async () => {
+    expect((await request(app).post("/api/queues/2/serve-next")).status).toBe(400);
+    expect((await request(app).post("/api/queues/99/serve-next")).status).toBe(404);
+    expect((await request(app).post("/api/queues/abc/serve-next")).status).toBe(400);
+  });
+
+  test("joining saves a notification", async () => {
+    await request(app).post("/api/queues/join").send({ userEmail: "admin@queuesmart.gov", serviceId: 3 });
+    const res = await request(app).get("/api/notifications/admin@queuesmart.gov");
+    expect(res.status).toBe(200);
+    expect(res.body[0].message).toBe("You joined the queue for Passport Renewal or Replacement.");
+    expect(res.body[0].read).toBe(false);
+  });
+
+  test("the priority need is stored with the queue entry", async () => {
+    await request(app).post("/api/queues/join").send({ userEmail: "admin@queuesmart.gov", serviceId: 1, priority: "disability" });
+    const row = db.prepare("SELECT priority, position FROM QueueEntry WHERE id = 4").get();
+    expect(row).toEqual({ priority: "disability", position: 1 });
+  });
+});
+
+describe("reports read live data", () => {
+  test("GET /api/reports/stats reflects people joining and being served", async () => {
+    await request(app).post("/api/queues/1/serve-next");
+    const res = await request(app).get("/api/reports/stats");
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ totalUsers: 3, totalJoined: 3, waitingNow: 2, usersServed: 2, averageWaitMinutes: 22.5 });
+  });
+
+  test("GET /api/reports/services counts each service's queue activity", async () => {
+    await request(app).post("/api/queues/leave").send({ userEmail: "visitor3@example.com" });
+    const res = await request(app).get("/api/reports/services");
+    const license = res.body.find((s) => s.serviceName === "Driver License Renewal");
+    expect(license).toMatchObject({ totalJoined: 3, waiting: 2, served: 0, canceled: 1 });
+  });
+
+  test("GET /api/reports/users lists each visitor's history", async () => {
+    await request(app).post("/api/queues/leave").send({ userEmail: "visitor2@example.com" });
+    const res = await request(app).get("/api/reports/users");
+    expect(res.body.map((r) => r.userEmail)).toEqual(["visitor2@example.com", "visitor@example.com"]);
+    expect(res.body[0]).toMatchObject({ fullName: "Jordan Visitor", outcome: "left queue" });
   });
 });

@@ -1,4 +1,4 @@
-// History module, database version.
+// History module.
 // Same rules as history.js, but the records are stored in the History table.
 const { validateHistoryRecord } = require("./history");
 const { findUserId } = require("./dbHelpers");

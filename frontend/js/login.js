@@ -3,7 +3,7 @@ const loginMessage = document.getElementById("form-message");
 
 attachLiveValidation(loginForm);
 
-loginForm.addEventListener("submit", function (event) {
+loginForm.addEventListener("submit", async function (event) {
   event.preventDefault();
   loginMessage.textContent = "";
 
@@ -11,13 +11,26 @@ loginForm.addEventListener("submit", function (event) {
     return;
   }
 
-  const loginId = document.getElementById("login-id").value;
-  const password = document.getElementById("password").value;
-  const user = findUserByLogin(loginId);
-
-  // Same message for unknown account and wrong password, so accounts can't be guessed.
-  if (!user || user.password !== password) {
-    loginMessage.textContent = "Incorrect login or password.";
+  // the backend checks the account against the database
+  let user;
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        loginId: document.getElementById("login-id").value,
+        password: document.getElementById("password").value
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      // same message for unknown account and wrong password, so accounts can't be guessed
+      loginMessage.textContent = data.error + ".";
+      return;
+    }
+    user = data;
+  } catch (err) {
+    loginMessage.textContent = "Could not reach the server. Please try again.";
     return;
   }
 

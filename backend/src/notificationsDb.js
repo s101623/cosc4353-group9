@@ -1,4 +1,4 @@
-	// Notification module, database version.
+	// Notification module.
 // Same rules as notifications.js, but the records are stored in the Notification table.
 const { validateNotification, getNow } = require("./notifications");
 const { findUserId } = require("./dbHelpers");

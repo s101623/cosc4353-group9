@@ -23,7 +23,13 @@ function checkPasswordsMatch() {
   return "";
 }
 
-registerForm.addEventListener("submit", function (event) {
+// the backend's duplicate-account messages, and the field each one belongs to
+const SERVER_FIELD_ERRORS = [
+  { match: /email already exists/i, field: "email" },
+  { match: /license number already exists/i, field: "license" }
+];
+
+registerForm.addEventListener("submit", async function (event) {
   event.preventDefault();
   registerMessage.textContent = "";
 
@@ -41,41 +47,42 @@ registerForm.addEventListener("submit", function (event) {
     if (message) isValid = false;
   }
 
-  const emailInput = document.getElementById("email");
-  if (checkField(emailInput) === "" && findUserByEmail(emailInput.value)) {
-    showFieldError(emailInput, "An account with this email already exists.");
-    isValid = false;
-  }
-
-  const licenseInput = document.getElementById("license");
-  if (checkField(licenseInput) === "" && findUserByLicense(licenseInput.value)) {
-    showFieldError(licenseInput, "An account with this driver's license number already exists.");
-    isValid = false;
-  }
-
   if (!isValid) {
     return;
   }
 
   // self-registration always creates a visitor
-  // taff accounts come from an admin invite.
-  const firstName = document.getElementById("first-name").value.trim();
-  const middleName = document.getElementById("middle-name").value.trim();
-  const lastName = document.getElementById("last-name").value.trim();
-
-  saveRegisteredUser({
-    email: emailInput.value.trim().toLowerCase(),
-    // kept as a string so leading zeros aren't lost
-    license: licenseInput.value.trim(),
-    dob: mdyToIso(dobInput.value.trim()),
-    password: passwordInput.value,
-    firstName: firstName,
-    middleName: middleName,
-    lastName: lastName,
-    // full name kept so screens that show user.name still work
-    name: [firstName, middleName, lastName].filter(Boolean).join(" "),
-    role: "user"
-  });
+  // staff accounts come from an admin invite.
+  // the backend saves the account in the database and checks for duplicates
+  try {
+    const response = await fetch("/api/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: document.getElementById("email").value.trim(),
+        // kept as a string so leading zeros aren't lost
+        license: document.getElementById("license").value.trim(),
+        dob: mdyToIso(dobInput.value.trim()),
+        password: passwordInput.value,
+        firstName: document.getElementById("first-name").value.trim(),
+        middleName: document.getElementById("middle-name").value.trim(),
+        lastName: document.getElementById("last-name").value.trim()
+      })
+    });
+    if (!response.ok) {
+      const data = await response.json();
+      const fieldError = SERVER_FIELD_ERRORS.find(function (item) { return item.match.test(data.error); });
+      if (fieldError) {
+        showFieldError(document.getElementById(fieldError.field), data.error + ".");
+      } else {
+        registerMessage.textContent = data.error + ".";
+      }
+      return;
+    }
+  } catch (err) {
+    registerMessage.textContent = "Could not reach the server. Please try again.";
+    return;
+  }
 
   registerForm.reset();
   registerMessage.textContent = "Account created, you will be redirected shortly";

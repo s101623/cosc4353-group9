@@ -15,4 +15,10 @@ db.pragma("foreign_keys = ON");
 const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
 db.exec(schema);
 
+// databases made before the priority feature are missing QueueEntry.priority, so add it
+const entryColumns = db.prepare("PRAGMA table_info(QueueEntry)").all();
+if (!entryColumns.some(function (column) { return column.name === "priority"; })) {
+  db.exec("ALTER TABLE QueueEntry ADD COLUMN priority TEXT NOT NULL DEFAULT 'none'");
+}
+
 module.exports = db;

@@ -1,4 +1,4 @@
-// Mock data for the QueueSmart front end (A2). No backend yet, every screen reads from here.
+// Mock data from the A2 front end. The live data now comes from the backend database.
 
 // available government services
 const services = [

@@ -1,4 +1,4 @@
-// small helpers shared by the database versions of my modules
+// small helpers shared by my database modules
 
 // find the id number for an email (returns null if there is no such user)
 function findUserId(db, email) {
