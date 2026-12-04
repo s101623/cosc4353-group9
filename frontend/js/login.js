@@ -13,14 +13,27 @@ loginForm.addEventListener("submit", function (event) {
 
   const loginId = document.getElementById("login-id").value;
   const password = document.getElementById("password").value;
-  const user = findUserByLogin(loginId);
-
-  // Same message for unknown account and wrong password, so accounts can't be guessed.
-  if (!user || user.password !== password) {
-    loginMessage.textContent = "Incorrect login or password.";
-    return;
-  }
-
-  sessionStorage.setItem("currentUser", JSON.stringify({ email: user.email, name: user.name, role: user.role }));
-  window.location.href = user.role === "admin" ? "admin-dashboard.html" : "user-dashboard.html";
+  fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ loginId: loginId, password: password })
+  })
+    .then(function (res) {
+      return res.json().then(function (data) {
+        return { ok: res.ok, data: data };
+      });
+    })
+    .then(function (result) {
+      // Same message for unknown account and wrong password, so accounts can't be guessed.
+      if (!result.ok) {
+        loginMessage.textContent = "Incorrect login or password.";
+        return;
+      }
+      const user = result.data;
+      sessionStorage.setItem("currentUser", JSON.stringify({ email: user.email, name: user.name, role: user.role }));
+      window.location.href = user.role === "admin" ? "admin-dashboard.html" : "user-dashboard.html";
+    })
+    .catch(function () {
+      loginMessage.textContent = "Could not reach the server. Please try again.";
+    });
 });

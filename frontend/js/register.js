@@ -42,16 +42,7 @@ registerForm.addEventListener("submit", function (event) {
   }
 
   const emailInput = document.getElementById("email");
-  if (checkField(emailInput) === "" && findUserByEmail(emailInput.value)) {
-    showFieldError(emailInput, "An account with this email already exists.");
-    isValid = false;
-  }
-
   const licenseInput = document.getElementById("license");
-  if (checkField(licenseInput) === "" && findUserByLicense(licenseInput.value)) {
-    showFieldError(licenseInput, "An account with this driver's license number already exists.");
-    isValid = false;
-  }
 
   if (!isValid) {
     return;
@@ -63,24 +54,38 @@ registerForm.addEventListener("submit", function (event) {
   const middleName = document.getElementById("middle-name").value.trim();
   const lastName = document.getElementById("last-name").value.trim();
 
-  saveRegisteredUser({
-    email: emailInput.value.trim().toLowerCase(),
-    // kept as a string so leading zeros aren't lost
-    license: licenseInput.value.trim(),
-    dob: mdyToIso(dobInput.value.trim()),
-    password: passwordInput.value,
-    firstName: firstName,
-    middleName: middleName,
-    lastName: lastName,
-    // full name kept so screens that show user.name still work
-    name: [firstName, middleName, lastName].filter(Boolean).join(" "),
-    role: "user"
-  });
-
-  registerForm.reset();
-  registerMessage.textContent = "Account created, you will be redirected shortly";
-  // redirect to login
-  setTimeout(function () {
-    window.location.href = "index.html";
-  }, 1500);
+  fetch("/api/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: emailInput.value.trim().toLowerCase(),
+      // kept as a string so leading zeros aren't lost
+      license: licenseInput.value.trim(),
+      dob: mdyToIso(dobInput.value.trim()),
+      password: passwordInput.value,
+      firstName: firstName,
+      middleName: middleName,
+      lastName: lastName
+    })
+  })
+    .then(function (res) {
+      return res.json().then(function (data) {
+        return { ok: res.ok, data: data };
+      });
+    })
+    .then(function (result) {
+      if (!result.ok) {
+        registerMessage.textContent = result.data.error;
+        return;
+      }
+      registerForm.reset();
+      registerMessage.textContent = "Account created, you will be redirected shortly";
+      // redirect to login
+      setTimeout(function () {
+        window.location.href = "index.html";
+      }, 1500);
+    })
+    .catch(function () {
+      registerMessage.textContent = "Could not reach the server. Please try again.";
+    });
 });

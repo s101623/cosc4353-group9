@@ -9,6 +9,8 @@ const { getUserNotifications, notifyJoined } = require("./notifications");
 const { createService, updateService } = require("./services");
 const { serveNextUser } = require("./adminQueue");
 const database = require("./database");
+const { registerUser } = require("./authDb");
+const { loginUser } = require("./loginDb");
 const { getUserParticipation, getServiceActivity, getUsageStats } = require("./reportsDb");
 const { listPriorityRules, getServiceQueue, getPriorityCategory, getPriorityLabel, isValidPriority, MAX_TIMES_PASSED } = require("./priority");
 
@@ -29,6 +31,23 @@ function findService(serviceId) {
 
 router.get("/health", function (req, res) {
   res.json({ status: "ok" });
+});
+
+// Accounts live in the database (login accepts email or driver's license number)
+router.post("/login", function (req, res) {
+  try {
+    res.json(loginUser(database, req.body.loginId, req.body.password));
+  } catch (err) {
+    res.status(401).json({ error: err.message });
+  }
+});
+
+router.post("/register", function (req, res) {
+  try {
+    res.status(201).json(registerUser(database, req.body));
+  } catch (err) {
+    sendError(res, err);
+  }
 });
 
 // Services create/update belong to the service management module
